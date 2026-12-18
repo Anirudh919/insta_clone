@@ -1,0 +1,90 @@
+<div class="create-page-layout">
+  <div class="create-phone-container">
+    <ig-status-bar></ig-status-bar>
+
+    <ig-header
+      [title]="pageTitle()"
+      (onBack)="handleBack()"
+    ></ig-header>
+
+    <main class="create-page-scroll">
+      <!-- Reusable Base API configuration bar -->
+      <ig-base-api-bar
+        [startExpanded]="false"
+        (onStatusMessage)="showToast($event)"
+      ></ig-base-api-bar>
+
+      <!-- Mode Switcher: Create Brand New Post vs Edit Any Existing Post vs Profile -->
+      <div class="mode-switcher-card">
+        <div class="mode-tabs-row">
+          <button
+            type="button"
+            class="mode-tab-btn"
+            [class.active]="mode() === 'create'"
+            (click)="switchToNewPost()"
+          >
+            + New Post
+          </button>
+          <button
+            type="button"
+            class="mode-tab-btn"
+            [class.active]="mode() === 'edit'"
+            (click)="selectPostToEdit(editingReelId() || service.selectedReelId())"
+          >
+            ✏️ Update Post
+          </button>
+          <button
+            type="button"
+            class="mode-tab-btn"
+            [class.active]="mode() === 'profile'"
+            (click)="switchToProfile()"
+          >
+            👤 Profile
+          </button>
+        </div>
+
+        @if (mode() === 'edit') {
+          <div class="edit-reel-chips">
+            @for (reel of service.feedReels(); track reel.id) {
+              <button
+                type="button"
+                class="edit-chip-btn"
+                [class.active]="editingReelId() === reel.id"
+                (click)="selectPostToEdit(reel.id)"
+              >
+                <img [src]="reel.thumbnailUrl || '/assets/avatar.jpg'" class="edit-chip-thumb" alt="Post" />
+                <span>&#64;{{ reel.username }}</span>
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      <!-- Reusable Profile Editor OR Post Creation / Update Form -->
+      <div class="form-surface-card">
+        @if (mode() === 'profile') {
+          <ig-profile-editor
+            (saved)="handleProfileSaved($event)"
+            (closed)="handleBack()"
+            (statusMessage)="showToast($event)"
+          ></ig-profile-editor>
+        } @else {
+          <ig-post-form
+            [mode]="mode() === 'edit' ? 'edit' : 'create'"
+            [editReel]="activeEditReel()"
+            cancelLabel="Back to Feed"
+            (onPublished)="handlePublished($event)"
+            (onCancel)="handleBack()"
+            (onStatusMessage)="showToast($event)"
+          ></ig-post-form>
+        }
+      </div>
+    </main>
+
+    @if (toastMessage()) {
+      <div class="create-toast-badge">
+        {{ toastMessage() }}
+      </div>
+    }
+  </div>
+</div>

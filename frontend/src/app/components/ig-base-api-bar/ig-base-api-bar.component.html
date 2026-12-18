@@ -1,0 +1,70 @@
+<div class="base-api-card">
+  <div class="api-summary-row" (click)="toggleExpand()">
+    <div class="api-summary-left">
+      <span
+        class="api-status-dot"
+        [class.online]="service.isBackendConnected()"
+        [class.offline]="!service.isBackendConnected()"
+      ></span>
+      <div class="api-meta">
+        <div class="api-label-row">
+          <ig-icon name="server" [size]="13" [strokeWidth]="2"></ig-icon>
+          <span class="api-title">Base API</span>
+          <span class="api-health-pill">{{ service.apiHealthMessage() }}</span>
+        </div>
+        <span class="api-url-preview">{{ service.baseApiUrl() }}</span>
+      </div>
+    </div>
+
+    <button type="button" class="api-toggle-btn">
+      {{ isExpanded() ? 'Hide' : 'Configure' }}
+    </button>
+  </div>
+
+  @if (isExpanded()) {
+    <div class="api-editor-panel">
+      <label class="api-field-label">Base API URL (saved in localStorage)</label>
+      <div class="api-input-row">
+        <input
+          type="url"
+          [ngModel]="draftUrl()"
+          (ngModelChange)="draftUrl.set($event)"
+          placeholder="http://localhost:5000"
+          class="api-url-input"
+        />
+        <button
+          type="button"
+          (click)="saveAndTest()"
+          [disabled]="isTesting()"
+          class="api-save-btn"
+        >
+          {{ isTesting() ? 'Testing...' : 'Save & Test' }}
+        </button>
+      </div>
+
+      <div class="api-presets-row">
+        <button
+          type="button"
+          (click)="applyPreset('http://localhost:5000')"
+          class="api-preset-chip"
+        >
+          Local (:5000)
+        </button>
+        <button
+          type="button"
+          (click)="applyPreset('https://insta-clone-api-render.onrender.com')"
+          class="api-preset-chip"
+        >
+          Render Cloud
+        </button>
+        <button
+          type="button"
+          (click)="resetDefault()"
+          class="api-reset-btn"
+        >
+          Reset Default
+        </button>
+      </div>
+    </div>
+  }
+</div>

@@ -647,13 +647,13 @@
 
         <!-- Sticky Comment Input Bar -->
         <div class="comment-input-bar">
-          <img [src]="service.reelStats().userAvatar" class="input-avatar" alt="Your avatar" />
+          <img [src]="service.userProfile().avatar" class="input-avatar" alt="Your avatar" />
           <input
             type="text"
             [ngModel]="newCommentInput()"
             (ngModelChange)="newCommentInput.set($event)"
             (keydown.enter)="handleSendComment()"
-            placeholder="Add a comment as duo_brothers_65..."
+            [placeholder]="'Add a comment as ' + service.userProfile().username + '...'"
             class="comment-text-input"
           />
           <button

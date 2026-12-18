@@ -16,6 +16,7 @@ export class ReelPlayerComponent implements OnDestroy {
 
   readonly onMenuClick = output<void>();
   readonly onViewInsights = output<void>();
+  readonly onEditClick = output<void>();
   readonly onBoostClick = output<void>();
   readonly onToggleMute = output<void>();
   readonly onTogglePlay = output<void>();

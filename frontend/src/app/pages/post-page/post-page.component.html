@@ -8,27 +8,43 @@
     <ig-header
       title="Posts"
       [showCreateAction]="true"
-      (onCreateClick)="handleOpenCreatePost()"
+      (onCreateClick)="navigateToCreatePost()"
       (onBack)="handleBack()"
     ></ig-header>
+
+    <!-- Reusable Base API Config Bar -->
+    <div class="px-3 pt-2 pb-1">
+      <ig-base-api-bar
+        [startExpanded]="false"
+        (onStatusMessage)="showToast($event)"
+      ></ig-base-api-bar>
+    </div>
 
     <!-- Add New Post Quick Action Banner -->
     <div class="create-post-quickbar">
       <div class="user-quick-profile">
-        <img src="/assets/avatar.jpg" class="quick-avatar" alt="Avatar" />
         <button
           type="button"
-          (click)="handleOpenCreatePost()"
+          (click)="service.openProfileEditor()"
+          class="quick-avatar-btn"
+          title="Edit Profile Photo & Name"
+        >
+          <img [src]="service.userProfile().avatar" class="quick-avatar" alt="Avatar" />
+          <span class="avatar-edit-dot">✎</span>
+        </button>
+        <button
+          type="button"
+          (click)="navigateToCreatePost()"
           class="create-input-placeholder"
         >
-          Share a new reel or workout post...
+          Share a new post as &#64;{{ service.userProfile().username }}...
         </button>
       </div>
       <button
         type="button"
-        (click)="handleOpenCreatePost()"
+        (click)="navigateToCreatePost()"
         class="create-reel-pill-btn"
-        title="Add New Post / Reel"
+        title="Open New Post Page"
       >
         <ig-icon name="plus" [size]="14" [strokeWidth]="2.5"></ig-icon>
         <span>Add post</span>
@@ -45,6 +61,7 @@
             [isPlaying]="service.isPlaying()"
             (onMenuClick)="service.openActionSheet(reel.id)"
             (onViewInsights)="navigateToInsights(reel.id)"
+            (onEditClick)="navigateToEditPost(reel.id)"
             (onBoostClick)="handleBoost(reel.id)"
             (onToggleMute)="service.toggleMute()"
             (onTogglePlay)="service.togglePlay()"
@@ -162,13 +179,13 @@
           </div>
 
           <div class="comment-input-bar">
-            <img [src]="service.reelStats().userAvatar" class="input-avatar" alt="Your avatar" />
+            <img [src]="service.userProfile().avatar" class="input-avatar" alt="Your avatar" />
             <input
               type="text"
               [ngModel]="newCommentInput()"
               (ngModelChange)="newCommentInput.set($event)"
               (keydown.enter)="handleSendComment()"
-              placeholder="Add a comment as duo_brothers_65..."
+              [placeholder]="'Add a comment as ' + service.userProfile().username + '...'"
               class="comment-text-input"
             />
             <button
@@ -184,7 +201,7 @@
       </div>
     }
 
-    <!-- Create New Post / Reel Modal -->
+    <!-- Create New Post / Reel Modal (reusing ig-post-form) -->
     @if (service.isCreatePostOpen()) {
       <div class="create-post-backdrop" (click)="service.closeCreatePostModal()">
         <div class="create-post-card" (click)="$event.stopPropagation()">
@@ -200,129 +217,39 @@
           </div>
 
           <div class="create-post-scroll">
-            <!-- Cover preset selector -->
-            <div class="create-section">
-              <label class="create-label">Select Reel Footage / Cover</label>
-              <div class="preset-covers-row">
-                <div
-                  (click)="selectCoverPreset('/assets/gym_reel_video.jpg')"
-                  class="preset-thumb"
-                  [class.selected]="newPostForm().thumbnailUrl === '/assets/gym_reel_video.jpg'"
-                  title="Gym Grind"
-                >
-                  <img src="/assets/gym_reel_video.jpg" alt="Gym" />
-                  <span class="preset-tag">Gym</span>
-                </div>
-                <div
-                  (click)="selectCoverPreset('/assets/reel_thumb.jpg', '/assets/reel_video.jpg')"
-                  class="preset-thumb"
-                  [class.selected]="newPostForm().thumbnailUrl === '/assets/reel_thumb.jpg'"
-                  title="Snow Flight"
-                >
-                  <img src="/assets/reel_thumb.jpg" alt="Snow" />
-                  <span class="preset-tag">Snow</span>
-                </div>
-                <div
-                  (click)="selectCoverPreset('https://images.unsplash.com/photo-1527977966376-1c8408f9f108?w=400&auto=format&fit=crop')"
-                  class="preset-thumb"
-                  [class.selected]="newPostForm().thumbnailUrl.includes('photo-1527977966376-1c8408f9f108')"
-                  title="Tech Gadget"
-                >
-                  <img src="https://images.unsplash.com/photo-1527977966376-1c8408f9f108?w=400&auto=format&fit=crop" alt="Tech" />
-                  <span class="preset-tag">Tech</span>
-                </div>
-                <div
-                  (click)="selectCoverPreset('https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=400&auto=format&fit=crop')"
-                  class="preset-thumb"
-                  [class.selected]="newPostForm().thumbnailUrl.includes('photo-1509198397868-475647b2a1e5')"
-                  title="Neon Tokyo"
-                >
-                  <img src="https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=400&auto=format&fit=crop" alt="Tokyo" />
-                  <span class="preset-tag">Tokyo</span>
-                </div>
-              </div>
-            </div>
+            <ig-post-form
+              submitLabel="Share Post to Atlas"
+              cancelLabel="Cancel"
+              (onPublished)="handleModalPostPublished($event)"
+              (onCancel)="service.closeCreatePostModal()"
+              (onStatusMessage)="showToast($event)"
+            ></ig-post-form>
+          </div>
+        </div>
+      </div>
+    }
 
-            <!-- Custom URL if desired -->
-            <div class="create-field">
-              <label>Custom Media Image / Video URL</label>
-              <input
-                type="text"
-                [ngModel]="newPostForm().thumbnailUrl"
-                (ngModelChange)="selectCoverPreset($event)"
-                placeholder="https://..."
-              />
-            </div>
-
-            <!-- Caption -->
-            <div class="create-field">
-              <label>Caption *</label>
-              <textarea
-                [ngModel]="newPostForm().caption"
-                (ngModelChange)="newPostForm().caption = $event"
-                placeholder="Write a caption... #gym #workout #duobrothers"
-                rows="3"
-              ></textarea>
-            </div>
-
-            <!-- Audio Title -->
-            <div class="create-field">
-              <label>Audio Track Title</label>
-              <input
-                type="text"
-                [ngModel]="newPostForm().audioTitle"
-                (ngModelChange)="newPostForm().audioTitle = $event"
-                placeholder="e.g. Vikram Sarkar · Naam Chale"
-              />
-            </div>
-
-            <!-- Creator Username -->
-            <div class="create-field">
-              <label>Creator Account</label>
-              <input
-                type="text"
-                [ngModel]="newPostForm().username"
-                (ngModelChange)="newPostForm().username = $event"
-                placeholder="duo_brothers_65"
-              />
-            </div>
-
-            <div class="create-inline-fields">
-              <div class="create-field">
-                <label>Initial Views</label>
-                <input
-                  type="number"
-                  [ngModel]="newPostForm().views"
-                  (ngModelChange)="newPostForm().views = +$event"
-                />
-              </div>
-              <div class="create-field">
-                <label>Initial Likes</label>
-                <input
-                  type="number"
-                  [ngModel]="newPostForm().likes"
-                  (ngModelChange)="newPostForm().likes = +$event"
-                />
-              </div>
-            </div>
+    <!-- Profile Image & Username Editor Modal (reusing ig-profile-editor) -->
+    @if (service.isProfileEditorOpen()) {
+      <div class="create-post-backdrop" (click)="service.closeProfileEditor()">
+        <div class="create-post-card" (click)="$event.stopPropagation()">
+          <div class="create-post-header">
+            <h3 class="create-title">Edit Profile Photo & Account</h3>
+            <button
+              type="button"
+              (click)="service.closeProfileEditor()"
+              class="create-close-btn"
+            >
+              ✕
+            </button>
           </div>
 
-          <div class="create-post-actions">
-            <button
-              type="button"
-              (click)="service.closeCreatePostModal()"
-              class="create-cancel-btn"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              (click)="handleCreatePostSubmit()"
-              [disabled]="!newPostForm().caption.trim()"
-              class="create-publish-btn"
-            >
-              Share Post to Atlas
-            </button>
+          <div class="create-post-scroll">
+            <ig-profile-editor
+              (saved)="handleProfileSaved($event)"
+              (closed)="service.closeProfileEditor()"
+              (statusMessage)="showToast($event)"
+            ></ig-profile-editor>
           </div>
         </div>
       </div>

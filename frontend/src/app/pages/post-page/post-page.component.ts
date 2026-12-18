@@ -7,6 +7,9 @@ import { IgHeaderComponent } from '../../components/ig-header/ig-header.componen
 import { ReelPlayerComponent } from '../../components/reel-player/reel-player.component';
 import { IgActionSheetComponent } from '../../components/ig-action-sheet/ig-action-sheet.component';
 import { IgIconComponent } from '../../components/ig-icon/ig-icon.component';
+import { IgBaseApiBarComponent } from '../../components/ig-base-api-bar/ig-base-api-bar.component';
+import { IgPostFormComponent } from '../../components/ig-post-form/ig-post-form.component';
+import { IgProfileEditorComponent } from '../../components/ig-profile-editor/ig-profile-editor.component';
 import { InsightsService } from '../../services/insights.service';
 
 @Component({
@@ -18,7 +21,10 @@ import { InsightsService } from '../../services/insights.service';
     IgHeaderComponent,
     ReelPlayerComponent,
     IgActionSheetComponent,
-    IgIconComponent
+    IgIconComponent,
+    IgBaseApiBarComponent,
+    IgPostFormComponent,
+    IgProfileEditorComponent
   ],
   templateUrl: './post-page.component.html',
   styleUrl: './post-page.component.css'
@@ -30,71 +36,34 @@ export class PostPageComponent implements OnInit {
   readonly toastMessage = signal<string | null>(null);
   readonly newCommentInput = signal<string>('');
 
-  // Create Post Form State
-  readonly newPostForm = signal({
-    username: 'duo_brothers_65',
-    audioTitle: 'Vikram Sarkar · Naam Chale',
-    caption: '',
-    thumbnailUrl: '/assets/gym_reel_video.jpg',
-    videoUrl: '/assets/gym_reel_video.jpg',
-    views: 120,
-    likes: 5
-  });
-
   ngOnInit() {
     // Record view on initial reel post load to increment view counter in MongoDB
     this.service.recordView('reel_001');
+  }
+
+  navigateToCreatePost() {
+    this.router.navigate(['/create']);
+  }
+
+  navigateToEditPost(reelId?: string) {
+    const targetId = reelId || this.service.selectedReelId() || 'reel_001';
+    this.service.closeActionSheet();
+    this.router.navigate(['/edit', targetId]);
   }
 
   handleOpenCreatePost() {
     this.service.openCreatePostModal();
   }
 
-  selectCoverPreset(thumb: string, video?: string) {
-    this.newPostForm.update(f => ({
-      ...f,
-      thumbnailUrl: thumb,
-      videoUrl: video || thumb
-    }));
+  handleModalPostPublished(event: { offline: boolean; mode?: 'create' | 'edit'; message: string }) {
+    this.service.closeCreatePostModal();
+    this.showToast(event.message);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  handleCreatePostSubmit() {
-    const form = this.newPostForm();
-    if (!form.caption.trim()) {
-      this.showToast('Please enter a caption for your post');
-      return;
-    }
-
-    const payload = {
-      username: form.username.trim() || 'duo_brothers_65',
-      userAvatar: '/assets/avatar.jpg',
-      audioTitle: form.audioTitle.trim() || 'Original Audio',
-      caption: form.caption.trim(),
-      thumbnailUrl: form.thumbnailUrl,
-      videoUrl: form.videoUrl,
-      views: Number(form.views) || 0,
-      likes: Number(form.likes) || 0
-    };
-
-    this.service.createReel(payload).subscribe({
-      next: (res) => {
-        this.service.closeCreatePostModal();
-        this.newPostForm.set({
-          username: 'duo_brothers_65',
-          audioTitle: 'Vikram Sarkar · Naam Chale',
-          caption: '',
-          thumbnailUrl: '/assets/gym_reel_video.jpg',
-          videoUrl: '/assets/gym_reel_video.jpg',
-          views: 120,
-          likes: 5
-        });
-        this.showToast('✓ New reel published live to MongoDB Atlas!');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      },
-      error: () => {
-        this.showToast('⚠️ Failed to create reel');
-      }
-    });
+  handleProfileSaved(message: string) {
+    this.service.closeProfileEditor();
+    this.showToast(message);
   }
 
   navigateToInsights(reelId?: string) {
@@ -173,7 +142,7 @@ export class PostPageComponent implements OnInit {
     }
 
     if (actionId === 'edit') {
-      this.navigateToInsights(this.service.selectedReelId());
+      this.navigateToEditPost(this.service.selectedReelId());
       return;
     }
 

@@ -1,0 +1,208 @@
+<div class="image-picker-root">
+  <!-- Selected Image Preview + Upload Action -->
+  <div class="preview-header-card">
+    <div class="preview-thumb-box">
+      @if (selectedUrl()) {
+        <img [src]="selectedUrl()" alt="Selected post media" class="preview-img" />
+      } @else {
+        <div class="preview-placeholder">
+          <ig-icon name="image" [size]="28" [strokeWidth]="1.5"></ig-icon>
+        </div>
+      }
+    </div>
+
+    <div class="preview-meta-col">
+      <div class="preview-badges">
+        @if (isDataString(selectedUrl())) {
+          <span class="badge-string">String Format · {{ formatKb(selectedUrl().length) }}</span>
+        } @else if (selectedUrl()) {
+          <span class="badge-url">Media URL</span>
+        } @else {
+          <span class="badge-url">No Image Selected</span>
+        }
+        @if (selectedMediaId()) {
+          <span class="badge-db">DB: {{ selectedMediaId() }}</span>
+        }
+      </div>
+
+      <p class="preview-hint">
+        Select an image to save in <strong>localStorage</strong> and upload to MongoDB in string format.
+      </p>
+
+      <div class="preview-btn-row">
+        <label class="pick-file-btn">
+          <ig-icon name="image" [size]="14" [strokeWidth]="2"></ig-icon>
+          <span>{{ isProcessing() ? 'Reading...' : 'Select Image' }}</span>
+          <input
+            type="file"
+            accept="image/*"
+            (change)="onFileSelected($event)"
+            class="hidden-file-input"
+          />
+        </label>
+
+        @if (isDataString(selectedUrl())) {
+          <button
+            type="button"
+            (click)="uploadSelectedToDb()"
+            [disabled]="isUploading()"
+            class="upload-db-btn"
+          >
+            <ig-icon name="upload" [size]="14" [strokeWidth]="2"></ig-icon>
+            <span>{{ isUploading() ? 'Uploading...' : 'Upload to DB' }}</span>
+          </button>
+        }
+      </div>
+
+      @if (isDataString(selectedUrl())) {
+        <button
+          type="button"
+          (click)="showStringPreview.update(v => !v)"
+          class="inspect-string-btn"
+        >
+          {{ showStringPreview() ? 'Hide Base64 string' : 'Inspect Base64 string' }}
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- Editable Image Name -->
+  @if (selectedUrl()) {
+    <div class="image-name-row">
+      <div class="image-name-field">
+        <label>Image Name</label>
+        <input
+          type="text"
+          [ngModel]="editableImageName()"
+          (ngModelChange)="onImageNameChange($event)"
+          placeholder="e.g. gym_workout_cover.jpg"
+        />
+      </div>
+      <button
+        type="button"
+        (click)="saveImageNameEverywhere()"
+        [disabled]="isRenaming()"
+        class="rename-save-btn"
+      >
+        {{ isRenaming() ? 'Saving...' : 'Update Name' }}
+      </button>
+    </div>
+  }
+
+  @if (showStringPreview() && isDataString(selectedUrl())) {
+    <div class="string-preview-box">
+      <code>{{ selectedUrl().slice(0, 140) }}... ({{ selectedUrl().length }} chars)</code>
+    </div>
+  }
+
+  <!-- Source Tabs: LocalStorage / MongoDB / Presets -->
+  <div class="picker-tabs-row">
+    <button
+      type="button"
+      class="picker-tab-btn"
+      [class.active]="sourceTab() === 'local'"
+      (click)="sourceTab.set('local')"
+    >
+      LocalStorage ({{ service.localImages().length }})
+    </button>
+    <button
+      type="button"
+      class="picker-tab-btn"
+      [class.active]="sourceTab() === 'db'"
+      (click)="sourceTab.set('db')"
+    >
+      MongoDB ({{ service.uploadedMedia().length }})
+    </button>
+    <button
+      type="button"
+      class="picker-tab-btn"
+      [class.active]="sourceTab() === 'presets'"
+      (click)="sourceTab.set('presets')"
+    >
+      Presets
+    </button>
+  </div>
+
+  <!-- Tab 1: LocalStorage Images -->
+  @if (sourceTab() === 'local') {
+    @if (service.localImages().length === 0) {
+      <div class="empty-picker-box">
+        <p>No images stored in localStorage yet. Tap <strong>Select Image</strong> above to pick from your device.</p>
+      </div>
+    } @else {
+      <div class="media-grid">
+        @for (item of service.localImages(); track item.id) {
+          <div
+            class="media-tile"
+            [class.selected]="selectedUrl() === item.dataUrl"
+            (click)="selectLocalImage(item)"
+            [title]="item.name"
+          >
+            <img [src]="item.dataUrl" [alt]="item.name" />
+            <button
+              type="button"
+              class="tile-remove-btn"
+              (click)="removeLocalImage($event, item)"
+              title="Remove from localStorage"
+            >
+              ✕
+            </button>
+            <span class="tile-tag">
+              {{ item.name }}
+            </span>
+          </div>
+        }
+      </div>
+    }
+  }
+
+  <!-- Tab 2: MongoDB Uploaded Media Strings -->
+  @if (sourceTab() === 'db') {
+    @if (service.uploadedMedia().length === 0) {
+      <div class="empty-picker-box">
+        <p>No uploaded image strings found in MongoDB yet. Select a local image and tap <strong>Upload to DB</strong>.</p>
+      </div>
+    } @else {
+      <div class="media-grid">
+        @for (media of service.uploadedMedia(); track media.mediaId) {
+          <div
+            class="media-tile"
+            [class.selected]="selectedMediaId() === media.mediaId || selectedUrl() === media.imageData"
+            (click)="selectDbMedia(media)"
+            [title]="media.filename"
+          >
+            <img [src]="media.imageData" [alt]="media.filename" />
+            <span class="tile-tag">{{ media.filename }}</span>
+          </div>
+        }
+      </div>
+    }
+  }
+
+  <!-- Tab 3: Built-in Presets -->
+  @if (sourceTab() === 'presets') {
+    <div class="media-grid">
+      @for (preset of presets; track preset.label) {
+        <div
+          class="media-tile"
+          [class.selected]="selectedUrl() === preset.thumb"
+          (click)="selectPreset(preset.label, preset.thumb, preset.video)"
+        >
+          <img [src]="preset.thumb" [alt]="preset.label" />
+          <span class="tile-tag">{{ preset.label }}</span>
+        </div>
+      }
+    </div>
+  }
+
+  <!-- Custom URL / String input -->
+  <div class="custom-url-field">
+    <label>Or paste Image URL / Base64 String</label>
+    <input
+      type="text"
+      [ngModel]="selectedUrl()"
+      (ngModelChange)="onCustomUrlInput($event)"
+      placeholder="https://... or data:image/jpeg;base64,..."
+    />
+  </div>
+</div>

@@ -1,0 +1,168 @@
+<div class="post-form-root">
+  <!-- Reusable Image Selector (LocalStorage + MongoDB String Upload + Image Name + Presets) -->
+  <div class="form-block">
+    <div class="block-header-row">
+      <label class="block-label">
+        {{ mode() === 'edit' ? 'Update Post Image / Cover & Name' : 'Select New Post Image *' }}
+      </label>
+      <button type="button" (click)="handleClearDraft()" class="clear-draft-btn">
+        {{ mode() === 'edit' ? 'Revert Changes' : 'Reset Draft' }}
+      </button>
+    </div>
+
+    <ig-image-picker
+      [selectedUrl]="form().thumbnailUrl"
+      [selectedImageName]="form().imageName || ''"
+      [selectedMediaId]="form().mediaId || ''"
+      (imageChange)="handleImageChange($event)"
+      (statusMessage)="onStatusMessage.emit($event)"
+    ></ig-image-picker>
+  </div>
+
+  <!-- Post Profile Avatar & Account -->
+  <div class="post-avatar-card">
+    <div class="post-avatar-left">
+      <img
+        [src]="form().userAvatar || service.userProfile().avatar || '/assets/avatar.jpg'"
+        alt="Post avatar"
+        class="post-avatar-thumb"
+      />
+      <div class="post-avatar-meta">
+        <span class="post-avatar-title">Post Profile Photo</span>
+        <div class="post-avatar-btns">
+          <label class="avatar-pick-btn">
+            <ig-icon name="image" [size]="12" [strokeWidth]="2"></ig-icon>
+            <span>Select Avatar</span>
+            <input
+              type="file"
+              accept="image/*"
+              (change)="onPostAvatarSelected($event)"
+              class="hidden-file"
+            />
+          </label>
+          <button type="button" (click)="useCurrentProfileAvatar()" class="avatar-sync-btn">
+            Use My Profile
+          </button>
+        </div>
+      </div>
+    </div>
+    <input
+      type="text"
+      [ngModel]="form().userAvatar || ''"
+      (ngModelChange)="updateField('userAvatar', $event)"
+      placeholder="Avatar URL or Base64 string..."
+      class="avatar-url-input"
+    />
+  </div>
+
+  <!-- Creator Account -->
+  <div class="form-field">
+    <label>Creator Account Name</label>
+    <input
+      type="text"
+      [ngModel]="form().username"
+      (ngModelChange)="updateField('username', $event)"
+      placeholder="duo_brothers_65"
+    />
+  </div>
+
+  <!-- Caption -->
+  <div class="form-field">
+    <label>Caption *</label>
+    <textarea
+      [ngModel]="form().caption"
+      (ngModelChange)="updateField('caption', $event)"
+      placeholder="Write a caption... #instagram #reels #newpost"
+      rows="3"
+    ></textarea>
+  </div>
+
+  <!-- Audio Title -->
+  <div class="form-field">
+    <label>Audio Track Title</label>
+    <input
+      type="text"
+      [ngModel]="form().audioTitle"
+      (ngModelChange)="updateField('audioTitle', $event)"
+      placeholder="e.g. Vikram Sarkar · Naam Chale"
+    />
+  </div>
+
+  <!-- Initial / Editable Post Metrics -->
+  <div class="inline-fields-grid">
+    <div class="form-field">
+      <label>Views</label>
+      <input
+        type="number"
+        [ngModel]="form().views"
+        (ngModelChange)="updateField('views', +$event)"
+      />
+    </div>
+    <div class="form-field">
+      <label>Likes</label>
+      <input
+        type="number"
+        [ngModel]="form().likes"
+        (ngModelChange)="updateField('likes', +$event)"
+      />
+    </div>
+  </div>
+
+  @if (mode() === 'edit') {
+    <div class="inline-fields-grid">
+      <div class="form-field">
+        <label>Comments</label>
+        <input
+          type="number"
+          [ngModel]="form().comments ?? 0"
+          (ngModelChange)="updateField('comments', +$event)"
+        />
+      </div>
+      <div class="form-field">
+        <label>Reposts</label>
+        <input
+          type="number"
+          [ngModel]="form().reposts ?? 0"
+          (ngModelChange)="updateField('reposts', +$event)"
+        />
+      </div>
+      <div class="form-field">
+        <label>Shares</label>
+        <input
+          type="number"
+          [ngModel]="form().shares ?? 0"
+          (ngModelChange)="updateField('shares', +$event)"
+        />
+      </div>
+      <div class="form-field">
+        <label>Saves / Bookmarks</label>
+        <input
+          type="number"
+          [ngModel]="form().bookmarks ?? 0"
+          (ngModelChange)="updateField('bookmarks', +$event)"
+        />
+      </div>
+    </div>
+  }
+
+  <!-- Actions -->
+  <div class="form-actions-bar">
+    @if (showCancel()) {
+      <button
+        type="button"
+        (click)="onCancel.emit()"
+        class="form-cancel-btn"
+      >
+        {{ cancelLabel() }}
+      </button>
+    }
+    <button
+      type="button"
+      (click)="handleSubmit()"
+      [disabled]="isSubmitting() || !form().caption.trim() || !form().thumbnailUrl.trim()"
+      class="form-submit-btn"
+    >
+      {{ isSubmitting() ? 'Saving...' : effectiveSubmitLabel }}
+    </button>
+  </div>
+</div>

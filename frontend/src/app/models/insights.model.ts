@@ -5,6 +5,9 @@ export interface ReelStats {
   audioTitle: string;
   thumbnailUrl: string;
   videoUrl?: string;
+  imageString?: string;
+  imageName?: string;
+  mediaId?: string;
   caption?: string;
   views: number;
   likes: number;
@@ -15,7 +18,51 @@ export interface ReelStats {
   isLiked?: boolean;
   isBookmarked?: boolean;
   isBoosted?: boolean;
-}/*  */
+}
+
+export interface ProfileInfo {
+  username: string;
+  displayName: string;
+  avatar: string;
+  bio: string;
+}
+
+export interface LocalImageItem {
+  id: string;
+  name: string;
+  dataUrl: string;
+  sizeBytes: number;
+  createdAt: string;
+  uploadedMediaId?: string;
+}
+
+export interface UploadedMediaItem {
+  mediaId: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  imageData: string;
+  source?: string;
+  createdAt?: string;
+}
+
+export interface NewPostDraft {
+  username: string;
+  userAvatar?: string;
+  audioTitle: string;
+  caption: string;
+  thumbnailUrl: string;
+  videoUrl: string;
+  imageString?: string;
+  imageName?: string;
+  mediaId?: string;
+  views: number;
+  likes: number;
+  comments?: number;
+  reposts?: number;
+  shares?: number;
+  bookmarks?: number;
+}
 
 export interface OverviewMetrics {
   views: number;

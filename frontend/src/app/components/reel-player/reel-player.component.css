@@ -296,6 +296,31 @@
   letter-spacing: -0.01em;
 }
 
+.post-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.edit-post-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #171717;
+  background-color: #f3f4f6;
+  border-radius: 0.5rem;
+  border: 1px solid #e5e7eb;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.edit-post-btn:hover {
+  background-color: #e5e7eb;
+}
+
 .boost-post-btn {
   padding: 0.45rem 1.15rem;
   font-size: 0.8125rem;

@@ -1,0 +1,103 @@
+<div class="profile-editor-root">
+  <!-- Current Avatar Preview & Upload -->
+  <div class="avatar-hero-row">
+    <div class="avatar-preview-ring">
+      <img [src]="avatar() || '/assets/avatar.jpg'" alt="Profile avatar" class="avatar-preview-img" />
+    </div>
+
+    <div class="avatar-actions-col">
+      <span class="avatar-handle">&#64;{{ username() || 'username' }}</span>
+      <label class="change-photo-btn">
+        <ig-icon name="image" [size]="14" [strokeWidth]="2"></ig-icon>
+        <span>{{ isProcessingAvatar() ? 'Loading...' : 'Change Profile Photo' }}</span>
+        <input
+          type="file"
+          accept="image/*"
+          (change)="onAvatarFileSelected($event)"
+          class="hidden-input"
+        />
+      </label>
+    </div>
+  </div>
+
+  <!-- Quick pick from localStorage images if available -->
+  @if (service.localImages().length > 0) {
+    <div class="saved-avatars-strip">
+      <span class="strip-label">Pick from localStorage images:</span>
+      <div class="strip-thumbs">
+        @for (img of service.localImages().slice(0, 6); track img.id) {
+          <button
+            type="button"
+            class="strip-thumb-btn"
+            [class.selected]="avatar() === img.dataUrl"
+            (click)="selectSavedAvatar(img.dataUrl)"
+            [title]="img.name"
+          >
+            <img [src]="img.dataUrl" [alt]="img.name" />
+          </button>
+        }
+      </div>
+    </div>
+  }
+
+  <div class="profile-field">
+    <label>Profile Image URL / Base64 String</label>
+    <input
+      type="text"
+      [ngModel]="avatar()"
+      (ngModelChange)="avatar.set($event)"
+      placeholder="https://... or data:image/..."
+    />
+  </div>
+
+  <div class="profile-field">
+    <label>Username *</label>
+    <input
+      type="text"
+      [ngModel]="username()"
+      (ngModelChange)="username.set($event)"
+      placeholder="e.g. duo_brothers_65"
+    />
+  </div>
+
+  <div class="profile-field">
+    <label>Display Name</label>
+    <input
+      type="text"
+      [ngModel]="displayName()"
+      (ngModelChange)="displayName.set($event)"
+      placeholder="e.g. Duo Brothers"
+    />
+  </div>
+
+  <div class="profile-field">
+    <label>Bio</label>
+    <textarea
+      [ngModel]="bio()"
+      (ngModelChange)="bio.set($event)"
+      rows="2"
+      placeholder="Write a short bio..."
+    ></textarea>
+  </div>
+
+  <label class="sync-toggle-row">
+    <input
+      type="checkbox"
+      [ngModel]="syncPosts()"
+      (ngModelChange)="syncPosts.set($event)"
+    />
+    <span>Update profile photo & username on existing posts</span>
+  </label>
+
+  <div class="profile-actions-row">
+    <button type="button" (click)="closed.emit()" class="btn-cancel">Cancel</button>
+    <button
+      type="button"
+      (click)="saveProfile()"
+      [disabled]="isSaving() || !username().trim()"
+      class="btn-save"
+    >
+      {{ isSaving() ? 'Saving...' : 'Save Profile' }}
+    </button>
+  </div>
+</div>

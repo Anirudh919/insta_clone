@@ -6,11 +6,12 @@ const { initialReel, initialReels, initialInsight } = require('../seed');
 const ensureDefaultReel = async (reelId = 'reel_001') => {
   let reel = await Reel.findOne({ reelId });
   if (!reel) {
-    reel = await Reel.create(initialReel);
+    const seedReel = initialReels.find(r => r.reelId === reelId) || { ...initialReel, reelId };
+    reel = await Reel.create(seedReel);
   }
   let insight = await Insight.findOne({ reelId });
   if (!insight) {
-    insight = await Insight.create(initialInsight);
+    insight = await Insight.create({ ...initialInsight, reelId });
   }
   return { reel, insight };
 };
@@ -19,7 +20,7 @@ const ensureDefaultReel = async (reelId = 'reel_001') => {
 // @route   GET /api/reels
 exports.getAllReels = async (req, res, next) => {
   try {
-    let reels = await Reel.find();
+    let reels = await Reel.find().sort({ createdAt: -1, reelId: 1 });
     if (!reels || reels.length === 0) {
       reels = await Reel.insertMany(initialReels);
     }
@@ -327,6 +328,9 @@ exports.createReel = async (req, res, next) => {
       audioTitle,
       thumbnailUrl,
       videoUrl,
+      imageString,
+      imageName,
+      mediaId,
       caption,
       views,
       likes
@@ -334,14 +338,20 @@ exports.createReel = async (req, res, next) => {
 
     const count = await Reel.countDocuments();
     const reelId = `reel_${String(count + 1).padStart(3, '0')}_${Date.now().toString().slice(-4)}`;
+    const resolvedMedia = (imageString && typeof imageString === 'string' && imageString.trim())
+      ? imageString.trim()
+      : (thumbnailUrl || '/assets/gym_reel_video.jpg');
 
     const newReel = await Reel.create({
       reelId,
       username: username || 'duo_brothers_65',
       userAvatar: userAvatar || '/assets/avatar.jpg',
       audioTitle: audioTitle || 'Original Audio',
-      thumbnailUrl: thumbnailUrl || '/assets/gym_reel_video.jpg',
-      videoUrl: videoUrl || thumbnailUrl || '/assets/gym_reel_video.jpg',
+      thumbnailUrl: resolvedMedia,
+      videoUrl: videoUrl || resolvedMedia,
+      imageString: imageString || (resolvedMedia.startsWith('data:image/') ? resolvedMedia : ''),
+      imageName: imageName || '',
+      mediaId: mediaId || '',
       caption: caption || 'New Reel Post ✨',
       views: Number(views) || 0,
       likes: Number(likes) || 0,
@@ -409,8 +419,8 @@ exports.updateReel = async (req, res, next) => {
 
     const allowedFields = [
       'username', 'userAvatar', 'audioTitle', 'thumbnailUrl', 'videoUrl',
-      'caption', 'views', 'likes', 'comments', 'reposts', 'shares', 'bookmarks',
-      'isLiked', 'isBookmarked', 'isBoosted', 'settings'
+      'imageString', 'imageName', 'mediaId', 'caption', 'views', 'likes', 'comments',
+      'reposts', 'shares', 'bookmarks', 'isLiked', 'isBookmarked', 'isBoosted', 'settings'
     ];
 
     allowedFields.forEach((field) => {
@@ -418,6 +428,13 @@ exports.updateReel = async (req, res, next) => {
         reel[field] = req.body[field];
       }
     });
+
+    if (req.body.imageString && typeof req.body.imageString === 'string' && req.body.imageString.trim()) {
+      const cleanImg = req.body.imageString.trim();
+      reel.imageString = cleanImg;
+      reel.thumbnailUrl = req.body.thumbnailUrl || cleanImg;
+      reel.videoUrl = req.body.videoUrl || cleanImg;
+    }
 
     await reel.save();
 
@@ -510,14 +527,14 @@ exports.addComment = async (req, res, next) => {
     const reelId = req.params.id === 'current' ? 'reel_001' : req.params.id;
     const { reel, insight } = await ensureDefaultReel(reelId);
 
-    const { text, username } = req.body;
+    const { text, username, avatar } = req.body;
     if (!text || !text.trim()) {
       return res.status(400).json({ success: false, message: 'Comment text is required' });
     }
 
     const newComment = {
       username: username || 'you',
-      avatar: '/assets/avatar.jpg',
+      avatar: avatar || '/assets/avatar.jpg',
       text: text.trim(),
       likes: 0,
       createdAt: new Date()

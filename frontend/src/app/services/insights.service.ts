@@ -1,20 +1,62 @@
 import { Injectable, signal, inject, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
-import { ReelStats, OverviewMetrics, AudienceViewers, AudienceDetails, ActionSheetItem, ReelComment } from '../models/insights.model';
+import {
+  ReelStats,
+  OverviewMetrics,
+  AudienceViewers,
+  AudienceDetails,
+  ActionSheetItem,
+  ReelComment,
+  LocalImageItem,
+  UploadedMediaItem,
+  NewPostDraft,
+  ProfileInfo
+} from '../models/insights.model';
+
+const STORAGE_KEYS = {
+  API_URL: 'API_URL',
+  LOCAL_IMAGES: 'INSTA_CLONE_LOCAL_IMAGES',
+  POST_DRAFT: 'INSTA_CLONE_POST_DRAFT',
+  LOCAL_POSTS: 'INSTA_CLONE_LOCAL_POSTS',
+  PROFILE: 'INSTA_CLONE_PROFILE'
+} as const;
+
+const DEFAULT_PROFILE: ProfileInfo = {
+  username: 'duo_brothers_65',
+  displayName: 'Duo Brothers',
+  avatar: '/assets/avatar.jpg',
+  bio: ''
+};
+
+const DEFAULT_POST_DRAFT: NewPostDraft = {
+  username: 'duo_brothers_65',
+  userAvatar: '/assets/avatar.jpg',
+  audioTitle: 'Original Audio',
+  caption: '',
+  thumbnailUrl: '',
+  videoUrl: '',
+  imageString: '',
+  imageName: '',
+  mediaId: '',
+  views: 0,
+  likes: 0,
+  comments: 0,
+  reposts: 0,
+  shares: 0,
+  bookmarks: 0
+};
 
 @Injectable({
   providedIn: 'root'
 })
 export class InsightsService {
   private readonly http = inject(HttpClient);
-  
-  // Dynamic API URL: uses localStorage override, production backend URL, or localhost:5000
-  readonly apiUrl = (typeof window !== 'undefined' && localStorage.getItem('API_URL'))
-    ? localStorage.getItem('API_URL')!.replace(/\/$/, '') + '/api'
-    : (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1')
-      ? 'https://insta-clone-avyu.onrender.com' // Replace with your live Render backend URL
-      : 'http://localhost:5000/api';
+
+  // Dynamic Base API URL: persisted in localStorage ('API_URL'), or environment default
+  readonly baseApiUrl = signal<string>(this.readStoredBaseUrl());
+  readonly apiUrl = computed(() => `${this.baseApiUrl()}/api`);
+  readonly apiHealthMessage = signal<string>('Checking API...');
 
   // Feed of multiple reels for continuous scrolling
   readonly feedReels = signal<ReelStats[]>([
@@ -107,6 +149,13 @@ export class InsightsService {
 
   readonly selectedReelId = signal<string>('reel_001');
 
+  // LocalStorage & DB uploaded media states
+  readonly userProfile = signal<ProfileInfo>(this.readStoredProfile());
+  readonly localImages = signal<LocalImageItem[]>(this.readLocalImages());
+  readonly uploadedMedia = signal<UploadedMediaItem[]>([]);
+  readonly postDraft = signal<NewPostDraft>(this.readPostDraft());
+  readonly isProfileEditorOpen = signal<boolean>(false);
+
   // Currently focused reel stats for backward compatibility
   readonly reelStats = computed(() => {
     return this.feedReels().find(r => r.id === this.selectedReelId()) || this.feedReels()[0];
@@ -185,12 +234,408 @@ export class InsightsService {
   readonly isBackendConnected = signal<boolean>(false);
 
   constructor() {
+    this.applyStoredProfileToFeed();
+    this.mergeOfflineLocalPosts();
+    this.loadProfileFromBackend();
     this.loadFeedFromBackend();
+    this.checkApiHealth().subscribe({ error: () => {} });
+    this.loadUploadedMedia();
   }
+
+  // --- Profile Management (Avatar, Username, Bio) ---
+
+  private readStoredProfile(): ProfileInfo {
+    if (typeof window === 'undefined') return { ...DEFAULT_PROFILE };
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.PROFILE);
+      if (!raw) return { ...DEFAULT_PROFILE };
+      return { ...DEFAULT_PROFILE, ...JSON.parse(raw) };
+    } catch {
+      return { ...DEFAULT_PROFILE };
+    }
+  }
+
+  private persistProfileLocal(profile: ProfileInfo) {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(profile));
+    } catch {}
+  }
+
+  private applyStoredProfileToFeed(prevUsername?: string) {
+    const profile = this.userProfile();
+    const matchName = prevUsername || DEFAULT_PROFILE.username;
+    this.feedReels.update(list =>
+      list.map(r =>
+        r.id === 'reel_001' || r.username === matchName || r.username === profile.username
+          ? { ...r, userAvatar: profile.avatar, username: profile.username }
+          : r
+      )
+    );
+  }
+
+  openProfileEditor() {
+    this.isProfileEditorOpen.set(true);
+  }
+
+  closeProfileEditor() {
+    this.isProfileEditorOpen.set(false);
+  }
+
+  loadProfileFromBackend() {
+    this.http.get<any>(`${this.apiUrl()}/profile`).subscribe({
+      next: (res) => {
+        if (res?.success && res.data) {
+          const p: ProfileInfo = {
+            username: res.data.username || DEFAULT_PROFILE.username,
+            displayName: res.data.displayName || DEFAULT_PROFILE.displayName,
+            avatar: res.data.avatar || DEFAULT_PROFILE.avatar,
+            bio: res.data.bio || ''
+          };
+          this.userProfile.set(p);
+          this.persistProfileLocal(p);
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  updateProfile(payload: Partial<ProfileInfo> & { syncPosts?: boolean }): Observable<any> {
+    const prev = this.userProfile();
+    const nextProfile: ProfileInfo = {
+      username: (payload.username ?? prev.username).trim() || prev.username,
+      displayName: (payload.displayName ?? prev.displayName).trim(),
+      avatar: (payload.avatar ?? prev.avatar).trim() || prev.avatar,
+      bio: payload.bio ?? prev.bio
+    };
+
+    // Update immediately in localStorage & signals
+    this.userProfile.set(nextProfile);
+    this.persistProfileLocal(nextProfile);
+
+    if (payload.syncPosts !== false) {
+      this.applyStoredProfileToFeed(prev.username);
+    }
+
+    return this.http.put<any>(`${this.apiUrl()}/profile`, {
+      ...nextProfile,
+      syncPosts: payload.syncPosts !== false
+    }).pipe(
+      tap({
+        next: (res) => {
+          if (res?.success && res.data) {
+            const synced: ProfileInfo = {
+              username: res.data.username || nextProfile.username,
+              displayName: res.data.displayName ?? nextProfile.displayName,
+              avatar: res.data.avatar || nextProfile.avatar,
+              bio: res.data.bio ?? nextProfile.bio
+            };
+            this.userProfile.set(synced);
+            this.persistProfileLocal(synced);
+          }
+        },
+        error: () => {}
+      })
+    );
+  }
+
+  // --- Base API URL Management ---
+
+  resolveDefaultBaseUrl(): string {
+    if (
+      typeof window !== 'undefined' &&
+      window.location.hostname !== 'localhost' &&
+      window.location.hostname !== '127.0.0.1'
+    ) {
+      return 'https://insta-clone-api-render.onrender.com';
+    }
+    return 'http://localhost:5000';
+  }
+
+  private normalizeBaseUrl(rawUrl: string): string {
+    let clean = rawUrl.trim().replace(/\/+$/, '');
+    if (clean.endsWith('/api')) {
+      clean = clean.slice(0, -4).replace(/\/+$/, '');
+    }
+    return clean;
+  }
+
+  private readStoredBaseUrl(): string {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem(STORAGE_KEYS.API_URL);
+      if (saved && saved.trim()) {
+        return this.normalizeBaseUrl(saved);
+      }
+    }
+    return this.resolveDefaultBaseUrl();
+  }
+
+  setBaseApiUrl(rawUrl: string): Observable<any> {
+    const normalized = this.normalizeBaseUrl(rawUrl);
+    if (!normalized) {
+      return this.checkApiHealth();
+    }
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_KEYS.API_URL, normalized);
+    }
+    this.baseApiUrl.set(normalized);
+    this.loadProfileFromBackend();
+    this.loadFeedFromBackend();
+    this.loadUploadedMedia();
+    return this.checkApiHealth();
+  }
+
+  resetBaseApiUrl(): Observable<any> {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEYS.API_URL);
+    }
+    this.baseApiUrl.set(this.resolveDefaultBaseUrl());
+    this.loadProfileFromBackend();
+    this.loadFeedFromBackend();
+    this.loadUploadedMedia();
+    return this.checkApiHealth();
+  }
+
+  checkApiHealth(): Observable<any> {
+    this.apiHealthMessage.set('Checking connection...');
+    return this.http.get<any>(`${this.apiUrl()}/health`).pipe(
+      tap({
+        next: (res) => {
+          const connected = Boolean(res?.status === 'online');
+          this.isBackendConnected.set(connected);
+          this.apiHealthMessage.set(
+            res?.mongoConnected ? 'Online · MongoDB Connected' : 'Online · DB Disconnected'
+          );
+        },
+        error: () => {
+          this.isBackendConnected.set(false);
+          this.apiHealthMessage.set('Offline · Using localStorage fallback');
+        }
+      })
+    );
+  }
+
+  // --- LocalStorage Image Gallery & Post Drafts ---
+
+  private readLocalImages(): LocalImageItem[] {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.LOCAL_IMAGES);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private persistLocalImages(items: LocalImageItem[]) {
+    if (typeof window === 'undefined') return;
+    let list = [...items];
+    while (list.length > 0) {
+      try {
+        localStorage.setItem(STORAGE_KEYS.LOCAL_IMAGES, JSON.stringify(list));
+        return;
+      } catch {
+        // Evict oldest image if localStorage quota is exceeded
+        list = list.slice(0, -1);
+      }
+    }
+    try {
+      localStorage.removeItem(STORAGE_KEYS.LOCAL_IMAGES);
+    } catch {}
+  }
+
+  saveImageToLocalStorage(name: string, dataUrl: string): LocalImageItem {
+    const newItem: LocalImageItem = {
+      id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: name || 'selected_image.jpg',
+      dataUrl,
+      sizeBytes: dataUrl.length,
+      createdAt: new Date().toISOString()
+    };
+
+    const existing = this.localImages().filter(i => i.dataUrl !== dataUrl);
+    const updated = [newItem, ...existing].slice(0, 12);
+    this.localImages.set(updated);
+    this.persistLocalImages(updated);
+    return newItem;
+  }
+
+  markLocalImageUploaded(localId: string, mediaId: string) {
+    const updated = this.localImages().map(item =>
+      item.id === localId ? { ...item, uploadedMediaId: mediaId } : item
+    );
+    this.localImages.set(updated);
+    this.persistLocalImages(updated);
+  }
+
+  renameLocalImage(id: string, newName: string) {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    const updated = this.localImages().map(item =>
+      item.id === id ? { ...item, name: trimmed } : item
+    );
+    this.localImages.set(updated);
+    this.persistLocalImages(updated);
+  }
+
+  removeLocalImage(id: string) {
+    const updated = this.localImages().filter(item => item.id !== id);
+    this.localImages.set(updated);
+    this.persistLocalImages(updated);
+  }
+
+  clearLocalImages() {
+    this.localImages.set([]);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEYS.LOCAL_IMAGES);
+    }
+  }
+
+  private readPostDraft(): NewPostDraft {
+    if (typeof window === 'undefined') return { ...DEFAULT_POST_DRAFT };
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.POST_DRAFT);
+      if (!raw) return { ...DEFAULT_POST_DRAFT };
+      return { ...DEFAULT_POST_DRAFT, ...JSON.parse(raw) };
+    } catch {
+      return { ...DEFAULT_POST_DRAFT };
+    }
+  }
+
+  savePostDraft(draft: NewPostDraft) {
+    this.postDraft.set(draft);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEYS.POST_DRAFT, JSON.stringify(draft));
+      } catch {}
+    }
+  }
+
+  clearPostDraft() {
+    const reset = { ...DEFAULT_POST_DRAFT };
+    this.postDraft.set(reset);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEYS.POST_DRAFT);
+    }
+  }
+
+  private readOfflineLocalPosts(): ReelStats[] {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.LOCAL_POSTS);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private saveOfflineLocalPost(reel: ReelStats) {
+    if (typeof window === 'undefined') return;
+    try {
+      const existing = this.readOfflineLocalPosts().filter(r => r.id !== reel.id);
+      localStorage.setItem(STORAGE_KEYS.LOCAL_POSTS, JSON.stringify([reel, ...existing].slice(0, 20)));
+    } catch {}
+  }
+
+  private removeOfflineLocalPost(reelId: string) {
+    if (typeof window === 'undefined') return;
+    try {
+      const remaining = this.readOfflineLocalPosts().filter(r => r.id !== reelId);
+      localStorage.setItem(STORAGE_KEYS.LOCAL_POSTS, JSON.stringify(remaining));
+    } catch {}
+  }
+
+  private mergeOfflineLocalPosts() {
+    const localPosts = this.readOfflineLocalPosts();
+    if (localPosts.length > 0) {
+      this.feedReels.update(current => {
+        const localById = new Map(localPosts.map(p => [p.id, p]));
+        const updatedCurrent = current.map(r => localById.get(r.id) ?? r);
+        const currentIds = new Set(current.map(r => r.id));
+        const uniqueLocal = localPosts.filter(p => !currentIds.has(p.id));
+        return [...uniqueLocal, ...updatedCurrent];
+      });
+    }
+  }
+
+  // --- Media Upload API (/api/media) ---
+
+  loadUploadedMedia() {
+    this.http.get<any>(`${this.apiUrl()}/media`).subscribe({
+      next: (res) => {
+        if (res?.success && Array.isArray(res.data)) {
+          this.uploadedMedia.set(res.data);
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  uploadImageStringToDb(payload: {
+    imageData: string;
+    filename: string;
+    mimeType?: string;
+    localId?: string;
+  }): Observable<any> {
+    return this.http.post<any>(`${this.apiUrl()}/media/upload`, {
+      imageData: payload.imageData,
+      filename: payload.filename,
+      mimeType: payload.mimeType,
+      source: 'local-storage-upload'
+    }).pipe(
+      tap((res) => {
+        if (res?.success && res.data) {
+          const media: UploadedMediaItem = res.data;
+          this.uploadedMedia.update(list => [media, ...list]);
+          if (payload.localId) {
+            this.markLocalImageUploaded(payload.localId, media.mediaId);
+          }
+        }
+      })
+    );
+  }
+
+  updateDbMedia(mediaId: string, payload: { filename?: string; imageData?: string }): Observable<any> {
+    return this.http.put<any>(`${this.apiUrl()}/media/${mediaId}`, payload).pipe(
+      tap((res) => {
+        if (res?.success && res.data) {
+          const updated: UploadedMediaItem = res.data;
+          this.uploadedMedia.update(list =>
+            list.map(m => (m.mediaId === mediaId ? updated : m))
+          );
+          this.feedReels.update(list =>
+            list.map(r =>
+              r.mediaId === mediaId
+                ? {
+                    ...r,
+                    imageName: updated.filename ?? r.imageName,
+                    thumbnailUrl: updated.imageData ?? r.thumbnailUrl,
+                    videoUrl: updated.imageData ?? r.videoUrl,
+                    imageString: updated.imageData ?? r.imageString
+                  }
+                : r
+            )
+          );
+        }
+      })
+    );
+  }
+
+  deleteUploadedMedia(mediaId: string): Observable<any> {
+    return this.http.delete<any>(`${this.apiUrl()}/media/${mediaId}`).pipe(
+      tap(() => {
+        this.uploadedMedia.update(list => list.filter(m => m.mediaId !== mediaId));
+      })
+    );
+  }
+
+  // --- Reels & Feed API ---
 
   // Fetch all reels from Node.js backend
   loadFeedFromBackend() {
-    this.http.get<any>(`${this.apiUrl}/reels`).subscribe({
+    this.http.get<any>(`${this.apiUrl()}/reels`).subscribe({
       next: (res) => {
         if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
           const mapped: ReelStats[] = res.data.map((d: any) => ({
@@ -198,8 +643,11 @@ export class InsightsService {
             username: d.username,
             userAvatar: d.userAvatar,
             audioTitle: d.audioTitle,
-            thumbnailUrl: d.thumbnailUrl,
-            videoUrl: d.videoUrl,
+            thumbnailUrl: d.imageString || d.thumbnailUrl,
+            videoUrl: d.videoUrl || d.imageString || d.thumbnailUrl,
+            imageString: d.imageString || '',
+            imageName: d.imageName || '',
+            mediaId: d.mediaId || '',
             caption: d.caption,
             views: d.views ?? 0,
             likes: d.likes ?? 0,
@@ -212,7 +660,11 @@ export class InsightsService {
             isBoosted: d.isBoosted ?? false
           }));
 
-          this.feedReels.set(mapped);
+          // Keep any local-only offline posts merged at top
+          const localOnly = this.readOfflineLocalPosts().filter(
+            lp => !mapped.some(m => m.id === lp.id)
+          );
+          this.feedReels.set([...localOnly, ...mapped]);
           this.isBackendConnected.set(true);
         }
       },
@@ -227,7 +679,7 @@ export class InsightsService {
   loadReelInsights(reelId: string) {
     this.selectedReelId.set(reelId);
 
-    this.http.get<any>(`${this.apiUrl}/insights/${reelId}`).subscribe({
+    this.http.get<any>(`${this.apiUrl()}/insights/${reelId}`).subscribe({
       next: (res) => {
         if (res?.success && res.data) {
           const ins = res.data;
@@ -267,7 +719,7 @@ export class InsightsService {
 
   loadComments(reelId?: string) {
     const id = reelId || this.selectedReelId();
-    this.http.get<any>(`${this.apiUrl}/reels/${id}/comments`).subscribe({
+    this.http.get<any>(`${this.apiUrl()}/reels/${id}/comments`).subscribe({
       next: (res) => {
         if (res?.success && Array.isArray(res.data)) {
           this.comments.set(res.data);
@@ -281,7 +733,12 @@ export class InsightsService {
 
   postComment(text: string, reelId?: string) {
     const id = reelId || this.selectedReelId();
-    return this.http.post<any>(`${this.apiUrl}/reels/${id}/comment`, { text }).pipe(
+    const profile = this.userProfile();
+    return this.http.post<any>(`${this.apiUrl()}/reels/${id}/comment`, {
+      text,
+      username: profile.username,
+      avatar: profile.avatar
+    }).pipe(
       tap((res) => {
         if (res?.success && res.data) {
           this.comments.update(c => [res.data.comment, ...c]);
@@ -296,7 +753,7 @@ export class InsightsService {
 
   repostReel(reelId?: string) {
     const id = reelId || this.selectedReelId();
-    return this.http.post<any>(`${this.apiUrl}/reels/${id}/repost`, {}).pipe(
+    return this.http.post<any>(`${this.apiUrl()}/reels/${id}/repost`, {}).pipe(
       tap((res) => {
         if (res?.success && res.data) {
           const count = res.data.reposts;
@@ -310,7 +767,7 @@ export class InsightsService {
 
   shareReel(reelId?: string) {
     const id = reelId || this.selectedReelId();
-    return this.http.post<any>(`${this.apiUrl}/reels/${id}/share`, {}).pipe(
+    return this.http.post<any>(`${this.apiUrl()}/reels/${id}/share`, {}).pipe(
       tap((res) => {
         if (res?.success && res.data) {
           const count = res.data.shares;
@@ -323,7 +780,7 @@ export class InsightsService {
   }
 
   updateLiveMetrics(reelId: string, payload: any): Observable<any> {
-    return this.http.put<any>(`${this.apiUrl}/insights/${reelId}`, payload).pipe(
+    return this.http.put<any>(`${this.apiUrl()}/insights/${reelId}`, payload).pipe(
       tap((res) => {
         if (res?.success && res.data) {
           const ins = res.data;
@@ -354,16 +811,32 @@ export class InsightsService {
     );
   }
 
+  getReelById(reelId: string): ReelStats | undefined {
+    return this.feedReels().find(r => r.id === reelId);
+  }
+
+  fetchReelById(reelId: string): Observable<any> {
+    return this.http.get<any>(`${this.apiUrl()}/reels/${reelId}`);
+  }
+
   updateReelDetails(reelId: string, payload: any): Observable<any> {
-    return this.http.put<any>(`${this.apiUrl}/reels/${reelId}`, payload).pipe(
+    return this.http.put<any>(`${this.apiUrl()}/reels/${reelId}`, payload).pipe(
       tap((res) => {
         if (res?.success && res.data) {
+          this.removeOfflineLocalPost(reelId);
           const updated = res.data;
+          const resolvedThumb = updated.imageString || updated.thumbnailUrl;
           this.feedReels.update(list =>
             list.map(r => r.id === reelId ? {
               ...r,
               username: updated.username ?? r.username,
+              userAvatar: updated.userAvatar ?? r.userAvatar,
               audioTitle: updated.audioTitle ?? r.audioTitle,
+              thumbnailUrl: resolvedThumb ?? r.thumbnailUrl,
+              videoUrl: updated.videoUrl ?? resolvedThumb ?? r.videoUrl,
+              imageString: updated.imageString ?? r.imageString,
+              imageName: updated.imageName ?? r.imageName,
+              mediaId: updated.mediaId ?? r.mediaId,
               caption: updated.caption ?? r.caption,
               likes: updated.likes ?? r.likes,
               comments: updated.comments ?? r.comments,
@@ -378,8 +851,25 @@ export class InsightsService {
     );
   }
 
+  updateLocalFallbackReel(reelId: string, payload: Partial<ReelStats>): ReelStats | undefined {
+    let updatedReel: ReelStats | undefined;
+    this.feedReels.update(list =>
+      list.map(r => {
+        if (r.id === reelId) {
+          updatedReel = { ...r, ...payload };
+          return updatedReel;
+        }
+        return r;
+      })
+    );
+    if (updatedReel) {
+      this.saveOfflineLocalPost(updatedReel);
+    }
+    return updatedReel;
+  }
+
   resetLiveMetrics(reelId: string): Observable<any> {
-    return this.http.post<any>(`${this.apiUrl}/insights/${reelId}/reset`, {}).pipe(
+    return this.http.post<any>(`${this.apiUrl()}/insights/${reelId}/reset`, {}).pipe(
       tap(() => {
         this.loadReelInsights(reelId);
       })
@@ -415,7 +905,7 @@ export class InsightsService {
   }
 
   createReel(payload: any): Observable<any> {
-    return this.http.post<any>(`${this.apiUrl}/reels`, payload).pipe(
+    return this.http.post<any>(`${this.apiUrl()}/reels`, payload).pipe(
       tap((res) => {
         if (res?.success && res.data) {
           const d = res.data;
@@ -424,8 +914,11 @@ export class InsightsService {
             username: d.username,
             userAvatar: d.userAvatar,
             audioTitle: d.audioTitle,
-            thumbnailUrl: d.thumbnailUrl,
-            videoUrl: d.videoUrl,
+            thumbnailUrl: d.imageString || d.thumbnailUrl,
+            videoUrl: d.videoUrl || d.imageString || d.thumbnailUrl,
+            imageString: d.imageString || '',
+            imageName: d.imageName || '',
+            mediaId: d.mediaId || '',
             caption: d.caption,
             views: d.views ?? 0,
             likes: d.likes ?? 0,
@@ -444,9 +937,38 @@ export class InsightsService {
     );
   }
 
+  createLocalFallbackReel(payload: NewPostDraft): ReelStats {
+    const profile = this.userProfile();
+    const newReel: ReelStats = {
+      id: `local_reel_${Date.now()}`,
+      username: payload.username || profile.username || 'duo_brothers_65',
+      userAvatar: payload.userAvatar || profile.avatar || '/assets/avatar.jpg',
+      audioTitle: payload.audioTitle || 'Original Audio',
+      thumbnailUrl: payload.imageString || payload.thumbnailUrl,
+      videoUrl: payload.imageString || payload.videoUrl || payload.thumbnailUrl,
+      imageString: payload.imageString || '',
+      imageName: payload.imageName || '',
+      mediaId: payload.mediaId || '',
+      caption: payload.caption,
+      views: Number(payload.views) || 0,
+      likes: Number(payload.likes) || 0,
+      comments: 0,
+      reposts: 0,
+      shares: 0,
+      bookmarks: 0,
+      isLiked: false,
+      isBookmarked: false,
+      isBoosted: false
+    };
+    this.saveOfflineLocalPost(newReel);
+    this.feedReels.update(list => [newReel, ...list]);
+    this.selectedReelId.set(newReel.id);
+    return newReel;
+  }
+
   addCountry(reelId: string, country: { label: string; percentage: number; color?: string }): Observable<any> {
     const id = reelId || this.selectedReelId();
-    return this.http.post<any>(`${this.apiUrl}/insights/${id}/countries`, country).pipe(
+    return this.http.post<any>(`${this.apiUrl()}/insights/${id}/countries`, country).pipe(
       tap((res) => {
         if (res?.success && Array.isArray(res.data)) {
           this.audienceDetails.update(d => ({
@@ -460,7 +982,7 @@ export class InsightsService {
 
   deleteCountry(reelId: string, countryLabel: string): Observable<any> {
     const id = reelId || this.selectedReelId();
-    return this.http.delete<any>(`${this.apiUrl}/insights/${id}/countries/${encodeURIComponent(countryLabel)}`).pipe(
+    return this.http.delete<any>(`${this.apiUrl()}/insights/${id}/countries/${encodeURIComponent(countryLabel)}`).pipe(
       tap((res) => {
         if (res?.success && Array.isArray(res.data)) {
           this.audienceDetails.update(d => ({
@@ -516,7 +1038,7 @@ export class InsightsService {
       })
     );
 
-    this.http.post<any>(`${this.apiUrl}/reels/${id}/like`, {}).subscribe({
+    this.http.post<any>(`${this.apiUrl()}/reels/${id}/like`, {}).subscribe({
       next: (res) => {
         if (res?.data) {
           this.feedReels.update(list =>
@@ -542,7 +1064,7 @@ export class InsightsService {
       })
     );
 
-    this.http.post<any>(`${this.apiUrl}/reels/${id}/bookmark`, {}).subscribe({
+    this.http.post<any>(`${this.apiUrl()}/reels/${id}/bookmark`, {}).subscribe({
       next: (res) => {
         if (res?.data) {
           this.feedReels.update(list =>
@@ -556,7 +1078,7 @@ export class InsightsService {
 
   recordView(reelId?: string) {
     const id = reelId || this.selectedReelId();
-    this.http.post<any>(`${this.apiUrl}/reels/${id}/view`, {}).subscribe({
+    this.http.post<any>(`${this.apiUrl()}/reels/${id}/view`, {}).subscribe({
       next: (res) => {
         if (res?.data) {
           this.feedReels.update(list =>
@@ -573,12 +1095,12 @@ export class InsightsService {
 
   boostReel(reelId?: string) {
     const id = reelId || this.selectedReelId();
-    return this.http.post<any>(`${this.apiUrl}/reels/${id}/boost`, {});
+    return this.http.post<any>(`${this.apiUrl()}/reels/${id}/boost`, {});
   }
 
   executeActionSheetItem(actionId: string, reelId?: string) {
     const id = reelId || this.selectedReelId();
-    return this.http.post<any>(`${this.apiUrl}/reels/${id}/actions/${actionId}`, {});
+    return this.http.post<any>(`${this.apiUrl()}/reels/${id}/actions/${actionId}`, {});
   }
 
   toggleMute() {

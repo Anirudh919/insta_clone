@@ -10,6 +10,8 @@ const { seedData } = require('./seed');
 // Route files
 const reelRoutes = require('./routes/reelRoutes');
 const insightRoutes = require('./routes/insightRoutes');
+const mediaRoutes = require('./routes/mediaRoutes');
+const profileRoutes = require('./routes/profileRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -17,10 +19,10 @@ const PORT = process.env.PORT || 5000;
 // Connect to MongoDB
 connectDB();
 
-// Middleware
+// Middleware (15mb limit to support Base64 image string uploads)
 app.use(cors({ origin: true, credentials: true }));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
 if (process.env.NODE_ENV !== 'test') {
   app.use(morgan('dev'));
@@ -62,6 +64,8 @@ app.post('/api/seed', async (req, res, next) => {
 // Mount Routes
 app.use('/api/reels', reelRoutes);
 app.use('/api/insights', insightRoutes);
+app.use('/api/media', mediaRoutes);
+app.use('/api/profile', profileRoutes);
 
 // Root route
 app.get('/', (req, res) => {
@@ -77,6 +81,8 @@ if (process.env.NODE_ENV !== 'test') {
     console.log(`🚀 Instagram Clone Server running on port ${PORT}`);
     console.log(`📡 Endpoints available:`);
     console.log(`   - GET  /api/health`);
+    console.log(`   - GET  /api/media`);
+    console.log(`   - POST /api/media/upload`);
     console.log(`   - GET  /api/reels/current`);
     console.log(`   - POST /api/reels/:id/like`);
     console.log(`   - POST /api/reels/:id/bookmark`);

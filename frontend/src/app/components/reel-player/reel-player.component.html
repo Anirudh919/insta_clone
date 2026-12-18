@@ -1,7 +1,7 @@
 <div class="reel-player-card">
   <!-- Creator header bar matching Reference Image 3 -->
   <div class="creator-header">
-    <div class="creator-info">
+    <div class="creator-info" (click)="onEditClick.emit()" title="Tap to edit post & profile avatar" style="cursor: pointer;">
       <!-- Avatar -->
       <div class="avatar-ring">
         <img
@@ -109,14 +109,26 @@
       </span>
     </button>
 
-    <!-- Boost post solid blue button -->
-    <button
-      type="button"
-      (click)="onBoostClick.emit()"
-      class="boost-post-btn"
-    >
-      Boost post
-    </button>
+    <div class="post-row-actions">
+      <button
+        type="button"
+        (click)="onEditClick.emit()"
+        class="edit-post-btn"
+        title="Edit this post"
+      >
+        <ig-icon name="edit" [size]="14" [strokeWidth]="2"></ig-icon>
+        <span>Edit</span>
+      </button>
+
+      <!-- Boost post solid blue button -->
+      <button
+        type="button"
+        (click)="onBoostClick.emit()"
+        class="boost-post-btn"
+      >
+        Boost post
+      </button>
+    </div>
   </div>
 
   <!-- Instagram Interaction Row: Heart, Comment, Repost, Share on left; Bookmark on right -->

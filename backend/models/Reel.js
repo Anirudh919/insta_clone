@@ -29,6 +29,22 @@ const reelSchema = new mongoose.Schema(
       type: String,
       default: '/assets/reel_video.jpg'
     },
+    imageString: {
+      type: String,
+      default: ''
+    },
+    imageName: {
+      type: String,
+      default: ''
+    },
+    mediaId: {
+      type: String,
+      default: ''
+    },
+    caption: {
+      type: String,
+      default: ''
+    },
     views: {
       type: Number,
       default: 260
