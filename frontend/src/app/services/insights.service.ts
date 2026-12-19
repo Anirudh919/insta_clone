@@ -347,7 +347,7 @@ export class InsightsService {
       window.location.hostname !== 'localhost' &&
       window.location.hostname !== '127.0.0.1'
     ) {
-      return 'https://insta-clone-api-render.onrender.com';
+      return 'https://insta-clone-avyu.onrender.com';
     }
     return 'http://localhost:5000';
   }
