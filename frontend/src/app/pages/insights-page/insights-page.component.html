@@ -11,6 +11,34 @@
 
   <!-- Main Scrollable Content -->
   <main class="insights-scroll-content">
+    <!-- Dynamic Reel Switcher & Quick Live Edit Bar -->
+    <div class="reel-control-banner">
+      <div class="reel-switcher-scroll">
+        @for (reel of service.feedReels(); track reel.id) {
+          <button
+            type="button"
+            (click)="handleSelectReel(reel.id)"
+            class="reel-chip-btn"
+            [class.active]="service.selectedReelId() === reel.id"
+            [title]="reel.username + ' · ' + reel.audioTitle"
+          >
+            <span class="chip-dot" [class.live]="service.selectedReelId() === reel.id"></span>
+            <span class="chip-name">{{ reel.username }}</span>
+          </button>
+        }
+      </div>
+
+      <button
+        type="button"
+        (click)="openMetricsEditor()"
+        class="edit-metrics-trigger"
+        title="Live Data Editor (MongoDB Atlas)"
+      >
+        <span class="edit-icon">✏️</span>
+        <span>Edit Metrics</span>
+      </button>
+    </div>
+
     <!-- Reel Video Thumbnail Preview Box -->
     <div class="thumb-preview-wrapper">
       <div
