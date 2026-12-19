@@ -2,7 +2,6 @@ import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
-import { IgStatusBarComponent } from '../../components/ig-status-bar/ig-status-bar.component';
 import { IgHeaderComponent } from '../../components/ig-header/ig-header.component';
 import { IgIconComponent } from '../../components/ig-icon/ig-icon.component';
 import { IgTabsComponent } from '../../components/ig-tabs/ig-tabs.component';
@@ -40,7 +39,6 @@ export interface MetricEditState {
   imports: [
     CommonModule,
     FormsModule,
-    IgStatusBarComponent,
     IgHeaderComponent,
     IgIconComponent,
     IgTabsComponent,

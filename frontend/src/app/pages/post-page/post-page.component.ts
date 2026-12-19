@@ -2,12 +2,10 @@ import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { IgStatusBarComponent } from '../../components/ig-status-bar/ig-status-bar.component';
 import { IgHeaderComponent } from '../../components/ig-header/ig-header.component';
 import { ReelPlayerComponent } from '../../components/reel-player/reel-player.component';
 import { IgActionSheetComponent } from '../../components/ig-action-sheet/ig-action-sheet.component';
 import { IgIconComponent } from '../../components/ig-icon/ig-icon.component';
-import { IgBaseApiBarComponent } from '../../components/ig-base-api-bar/ig-base-api-bar.component';
 import { IgPostFormComponent } from '../../components/ig-post-form/ig-post-form.component';
 import { IgProfileEditorComponent } from '../../components/ig-profile-editor/ig-profile-editor.component';
 import { InsightsService } from '../../services/insights.service';
@@ -17,12 +15,10 @@ import { InsightsService } from '../../services/insights.service';
   imports: [
     CommonModule,
     FormsModule,
-    IgStatusBarComponent,
     IgHeaderComponent,
     ReelPlayerComponent,
     IgActionSheetComponent,
     IgIconComponent,
-    IgBaseApiBarComponent,
     IgPostFormComponent,
     IgProfileEditorComponent
   ],

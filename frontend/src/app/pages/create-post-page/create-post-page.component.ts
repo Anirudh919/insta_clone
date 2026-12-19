@@ -1,9 +1,7 @@
 import { Component, inject, signal, OnInit, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
-import { IgStatusBarComponent } from '../../components/ig-status-bar/ig-status-bar.component';
 import { IgHeaderComponent } from '../../components/ig-header/ig-header.component';
-import { IgBaseApiBarComponent } from '../../components/ig-base-api-bar/ig-base-api-bar.component';
 import { IgPostFormComponent } from '../../components/ig-post-form/ig-post-form.component';
 import { IgProfileEditorComponent } from '../../components/ig-profile-editor/ig-profile-editor.component';
 import { InsightsService } from '../../services/insights.service';
@@ -13,9 +11,7 @@ import { ReelStats } from '../../models/insights.model';
   selector: 'app-create-post-page',
   imports: [
     CommonModule,
-    IgStatusBarComponent,
     IgHeaderComponent,
-    IgBaseApiBarComponent,
     IgPostFormComponent,
     IgProfileEditorComponent
   ],

@@ -1,19 +1,11 @@
 <div class="create-page-layout">
   <div class="create-phone-container">
-    <ig-status-bar></ig-status-bar>
-
     <ig-header
       [title]="pageTitle()"
       (onBack)="handleBack()"
     ></ig-header>
 
     <main class="create-page-scroll">
-      <!-- Reusable Base API configuration bar -->
-      <ig-base-api-bar
-        [startExpanded]="false"
-        (onStatusMessage)="showToast($event)"
-      ></ig-base-api-bar>
-
       <!-- Mode Switcher: Create Brand New Post vs Edit Any Existing Post vs Profile -->
       <div class="mode-switcher-card">
         <div class="mode-tabs-row">

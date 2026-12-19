@@ -1,9 +1,6 @@
 <div class="post-page-layout">
   <!-- Desktop / Mobile centered container -->
   <div class="post-phone-container">
-    <!-- Status Bar (4:05, Vo5G, Battery 8%) -->
-    <ig-status-bar></ig-status-bar>
-
     <!-- Instagram Posts Header (Image 5) -->
     <ig-header
       title="Posts"
@@ -11,14 +8,6 @@
       (onCreateClick)="navigateToCreatePost()"
       (onBack)="handleBack()"
     ></ig-header>
-
-    <!-- Reusable Base API Config Bar -->
-    <div class="px-3 pt-2 pb-1">
-      <ig-base-api-bar
-        [startExpanded]="false"
-        (onStatusMessage)="showToast($event)"
-      ></ig-base-api-bar>
-    </div>
 
     <!-- Add New Post Quick Action Banner -->
     <div class="create-post-quickbar">
